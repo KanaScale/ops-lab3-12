@@ -54,6 +54,7 @@ for port in 8201 8202 8203; do
 done
 
 printf 'server 127.0.0.1:%s max_fails=3 fail_timeout=5s down;\n' 8201 8202 8203 >data/o5-upstreams.conf
+rm -f data/o5-health-state.json
 : >data/o5-nginx-access.log
 : >data/o5-nginx-error.log
 nginx "${nginx_args[@]}" -t >"$dir/nginx-test.txt" 2>&1
@@ -66,7 +67,8 @@ health_pid=$!
 
 ready=0
 for i in $(seq 1 180); do
-  if python3 -c 'import json; s=json.load(open("data/o5-health-state.json")); assert len(s)==3 and all(s.values())' 2>/dev/null; then
+  if python3 -c 'import json; s=json.load(open("data/o5-health-state.json")); assert len(s)==3 and all(s.values())' 2>/dev/null \
+    && curl -fsS --max-time 2 http://127.0.0.1:8085/readyz >/dev/null 2>&1; then
     ready=1
     break
   fi

@@ -2,6 +2,7 @@
 """Summarize O5 Nginx C1/C3 loadgen, health events and upstream access log."""
 import collections
 import csv
+import math
 import sys
 from pathlib import Path
 
@@ -33,6 +34,8 @@ def main(path):
 
     status_counts = collections.Counter()
     backend_attempts = collections.Counter()
+    backend_ms = collections.defaultdict(list)
+    slow_window_ms = collections.defaultdict(list)
     retried = 0
     with (run / "o5-nginx-access.log").open(newline="") as file:
         for epoch, status, duration, upstreams, upstream_statuses, upstream_durations in csv.reader(file):
@@ -40,9 +43,18 @@ def main(path):
                 continue
             status_counts[status] += 1
             addresses = [x.strip() for x in upstreams.split(",") if x.strip() and x.strip() != "-"]
-            for address in addresses:
+            durations = [x.strip() for x in upstream_durations.split(",")]
+            for address, upstream_duration in zip(addresses, durations):
                 backend_attempts[address] += 1
+                if upstream_duration != "-":
+                    milliseconds = float(upstream_duration) * 1000
+                    backend_ms[address].append(milliseconds)
+                    if 60 <= float(epoch) - start < 180:
+                        slow_window_ms[address].append(milliseconds)
             retried += len(addresses) > 1
+
+    def p99(values):
+        return f"{sorted(values)[math.ceil(0.99 * len(values)) - 1]:.1f}" if values else "-"
 
     lines = [
         f"# {run.name}", "",
@@ -63,9 +75,9 @@ def main(path):
         if epoch >= start - 3:
             lines.append(f"| {epoch - start:.2f} | {target} | {action} | {reason} |")
 
-    lines.extend(["", "## Nginx 请求记录（仅负载窗口）", "", f"最终响应码：{dict(sorted(status_counts.items()))}；有多次上游尝试的请求 {retried} 个。", "", "| 上游地址 | 尝试次数 |", "|---|---:|"])
+    lines.extend(["", "## Nginx 请求记录（仅负载窗口）", "", f"最终响应码：{dict(sorted(status_counts.items()))}；有多次上游尝试的请求 {retried} 个。", "", "| 上游地址 | 尝试次数 | 全程上游 p99 / ms | 第 60～180 秒上游 p99 / ms |", "|---|---:|---:|---:|"])
     for address, count in sorted(backend_attempts.items()):
-        lines.append(f"| {address} | {count} |")
+        lines.append(f"| {address} | {count} | {p99(backend_ms[address])} | {p99(slow_window_ms[address])} |")
     lines.extend(["", "## loadgen 阶段", "", "| 阶段 | 目标 RPS | 成功 RPS | 错误 | p99 ms |", "|---:|---:|---:|---:|---:|"])
     for row in steps:
         errors = sum(int(row[key]) for key in ("http_err", "timeout", "net_err"))

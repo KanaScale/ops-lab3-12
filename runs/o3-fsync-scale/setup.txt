@@ -1,0 +1,4 @@
+仓库提交：2ea6bc1
+数据盘：/dev/vda1 (ext4)，整块设备 vda
+每个写者在独立目录运行 bin/enrolld -bench-fsync 20000；记录约 100 字节，逐条 fsync
+写者数：4 8 16 32 48

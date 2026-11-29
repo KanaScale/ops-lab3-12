@@ -1,0 +1,184 @@
+# HELP lb_requests_total lbd 转发完的请求数，按实例和状态码分；502 表示转发失败，503 表示没有可用的实例
+# TYPE lb_requests_total counter
+lb_requests_total{backend="127.0.0.1:8101",code="200"} 84591
+lb_requests_total{backend="127.0.0.1:8101",code="503"} 65313
+lb_requests_total{backend="127.0.0.1:8102",code="200"} 84610
+lb_requests_total{backend="127.0.0.1:8102",code="503"} 65295
+lb_requests_total{backend="127.0.0.1:8103",code="200"} 84596
+lb_requests_total{backend="127.0.0.1:8103",code="503"} 65309
+lb_requests_total{backend="127.0.0.1:8104",code="200"} 84641
+lb_requests_total{backend="127.0.0.1:8104",code="503"} 65264
+lb_requests_total{backend="127.0.0.1:8105",code="200"} 38637
+lb_requests_total{backend="127.0.0.1:8105",code="503"} 11332
+lb_requests_total{backend="127.0.0.1:8106",code="200"} 38637
+lb_requests_total{backend="127.0.0.1:8106",code="503"} 11331
+lb_requests_total{backend="127.0.0.1:8107",code="200"} 38608
+lb_requests_total{backend="127.0.0.1:8107",code="503"} 11360
+lb_requests_total{backend="127.0.0.1:8108",code="200"} 38637
+lb_requests_total{backend="127.0.0.1:8108",code="503"} 11331
+# HELP lb_request_duration_seconds lbd 看到的耗时：从收到请求到转发的响应写完
+# TYPE lb_request_duration_seconds histogram
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8101",le="0.001"} 49532
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8101",le="0.002"} 54303
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8101",le="0.005"} 59584
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8101",le="0.01"} 63046
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8101",le="0.02"} 64705
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8101",le="0.05"} 65156
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8101",le="0.1"} 65423
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8101",le="0.2"} 65673
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8101",le="0.5"} 149904
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8101",le="1"} 149904
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8101",le="2"} 149904
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8101",le="5"} 149904
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8101",le="+Inf"} 149904
+lb_request_duration_seconds_sum{backend="127.0.0.1:8101"} 25747.648441690977
+lb_request_duration_seconds_count{backend="127.0.0.1:8101"} 149904
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8102",le="0.001"} 49433
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8102",le="0.002"} 54286
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8102",le="0.005"} 59587
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8102",le="0.01"} 62993
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8102",le="0.02"} 64699
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8102",le="0.05"} 65150
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8102",le="0.1"} 65400
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8102",le="0.2"} 65651
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8102",le="0.5"} 149905
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8102",le="1"} 149905
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8102",le="2"} 149905
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8102",le="5"} 149905
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8102",le="+Inf"} 149905
+lb_request_duration_seconds_sum{backend="127.0.0.1:8102"} 25749.721932598997
+lb_request_duration_seconds_count{backend="127.0.0.1:8102"} 149905
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8103",le="0.001"} 49532
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8103",le="0.002"} 54341
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8103",le="0.005"} 59715
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8103",le="0.01"} 63037
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8103",le="0.02"} 64732
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8103",le="0.05"} 65165
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8103",le="0.1"} 65435
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8103",le="0.2"} 65676
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8103",le="0.5"} 149905
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8103",le="1"} 149905
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8103",le="2"} 149905
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8103",le="5"} 149905
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8103",le="+Inf"} 149905
+lb_request_duration_seconds_sum{backend="127.0.0.1:8103"} 25744.42009271969
+lb_request_duration_seconds_count{backend="127.0.0.1:8103"} 149905
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8104",le="0.001"} 49450
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8104",le="0.002"} 54250
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8104",le="0.005"} 59593
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8104",le="0.01"} 62957
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8104",le="0.02"} 64668
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8104",le="0.05"} 65123
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8104",le="0.1"} 65406
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8104",le="0.2"} 65630
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8104",le="0.5"} 149905
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8104",le="1"} 149905
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8104",le="2"} 149905
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8104",le="5"} 149905
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8104",le="+Inf"} 149905
+lb_request_duration_seconds_sum{backend="127.0.0.1:8104"} 25743.956414775083
+lb_request_duration_seconds_count{backend="127.0.0.1:8104"} 149905
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8105",le="0.001"} 7717
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8105",le="0.002"} 8741
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8105",le="0.005"} 10101
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8105",le="0.01"} 10934
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8105",le="0.02"} 11311
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8105",le="0.05"} 11412
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8105",le="0.1"} 11478
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8105",le="0.2"} 11537
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8105",le="0.5"} 49969
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8105",le="1"} 49969
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8105",le="2"} 49969
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8105",le="5"} 49969
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8105",le="+Inf"} 49969
+lb_request_duration_seconds_sum{backend="127.0.0.1:8105"} 12790.183123455
+lb_request_duration_seconds_count{backend="127.0.0.1:8105"} 49969
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8106",le="0.001"} 7710
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8106",le="0.002"} 8716
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8106",le="0.005"} 10095
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8106",le="0.01"} 10910
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8106",le="0.02"} 11299
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8106",le="0.05"} 11408
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8106",le="0.1"} 11481
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8106",le="0.2"} 11540
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8106",le="0.5"} 49968
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8106",le="1"} 49968
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8106",le="2"} 49968
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8106",le="5"} 49968
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8106",le="+Inf"} 49968
+lb_request_duration_seconds_sum{backend="127.0.0.1:8106"} 12789.664015047032
+lb_request_duration_seconds_count{backend="127.0.0.1:8106"} 49968
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8107",le="0.001"} 7691
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8107",le="0.002"} 8742
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8107",le="0.005"} 10136
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8107",le="0.01"} 10972
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8107",le="0.02"} 11335
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8107",le="0.05"} 11438
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8107",le="0.1"} 11510
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8107",le="0.2"} 11567
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8107",le="0.5"} 49968
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8107",le="1"} 49968
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8107",le="2"} 49968
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8107",le="5"} 49968
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8107",le="+Inf"} 49968
+lb_request_duration_seconds_sum{backend="127.0.0.1:8107"} 12790.296453321087
+lb_request_duration_seconds_count{backend="127.0.0.1:8107"} 49968
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8108",le="0.001"} 7724
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8108",le="0.002"} 8775
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8108",le="0.005"} 10141
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8108",le="0.01"} 10958
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8108",le="0.02"} 11309
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8108",le="0.05"} 11409
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8108",le="0.1"} 11479
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8108",le="0.2"} 11540
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8108",le="0.5"} 49968
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8108",le="1"} 49968
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8108",le="2"} 49968
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8108",le="5"} 49968
+lb_request_duration_seconds_bucket{backend="127.0.0.1:8108",le="+Inf"} 49968
+lb_request_duration_seconds_sum{backend="127.0.0.1:8108"} 12789.872000847976
+lb_request_duration_seconds_count{backend="127.0.0.1:8108"} 49968
+# HELP lb_inflight_requests 正在转发给该实例的请求数
+# TYPE lb_inflight_requests gauge
+lb_inflight_requests{backend="127.0.0.1:8101"} 0
+lb_inflight_requests{backend="127.0.0.1:8102"} 0
+lb_inflight_requests{backend="127.0.0.1:8103"} 0
+lb_inflight_requests{backend="127.0.0.1:8104"} 0
+lb_inflight_requests{backend="127.0.0.1:8105"} 0
+lb_inflight_requests{backend="127.0.0.1:8106"} 0
+lb_inflight_requests{backend="127.0.0.1:8107"} 0
+lb_inflight_requests{backend="127.0.0.1:8108"} 0
+# HELP lb_backend_up 健康检查的结论：1 健康，0 不健康
+# TYPE lb_backend_up gauge
+lb_backend_up{backend="127.0.0.1:8101"} 1
+lb_backend_up{backend="127.0.0.1:8102"} 1
+lb_backend_up{backend="127.0.0.1:8103"} 1
+lb_backend_up{backend="127.0.0.1:8104"} 1
+lb_backend_up{backend="127.0.0.1:8105"} 1
+lb_backend_up{backend="127.0.0.1:8106"} 1
+lb_backend_up{backend="127.0.0.1:8107"} 1
+lb_backend_up{backend="127.0.0.1:8108"} 1
+# HELP lb_backend_eligible 能否接新请求：健康、没有排空、没有被摘除时为 1
+# TYPE lb_backend_eligible gauge
+lb_backend_eligible{backend="127.0.0.1:8101"} 1
+lb_backend_eligible{backend="127.0.0.1:8102"} 1
+lb_backend_eligible{backend="127.0.0.1:8103"} 1
+lb_backend_eligible{backend="127.0.0.1:8104"} 1
+lb_backend_eligible{backend="127.0.0.1:8105"} 1
+lb_backend_eligible{backend="127.0.0.1:8106"} 1
+lb_backend_eligible{backend="127.0.0.1:8107"} 1
+lb_backend_eligible{backend="127.0.0.1:8108"} 1
+# HELP lb_no_backend_total 没有可用实例、直接返回 503 的请求数
+# TYPE lb_no_backend_total counter
+lb_no_backend_total 0
+# HELP lb_events_total 状态变化的次数，按事件分
+# TYPE lb_events_total counter
+lb_events_total{event="added"} 12
+lb_events_total{event="removed"} 4
+lb_events_total{event="up"} 12
+# HELP lb_backends 当前登记的实例数（含不健康、排空中的）
+# TYPE lb_backends gauge
+lb_backends 8
+# HELP lb_backends_eligible 当前能接新请求的实例数
+# TYPE lb_backends_eligible gauge
+lb_backends_eligible 8

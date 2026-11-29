@@ -1,0 +1,2 @@
+step,target_rps,fsync_per_s,fsync_mean_ms,instance_cpu_cores,disk_w_per_s,disk_w_await_ms,disk_f_per_s,disk_f_await_ms,disk_aqu_sz,disk_util
+1,4000,1832.66,2.02183,0.373163,3140.27,0.554022,1301.4,0.131021,1.9103,0.872056

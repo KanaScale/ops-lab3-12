@@ -1,0 +1,4 @@
+数据盘：/dev/vda1 (ext4)，整块设备 vda
+固定负载：4000 请求/秒，100 秒；统计时去掉最初 10 秒
+实例数：8；每实例 CPUQuota=25%，MemoryMax=512M，AllowedCPUs=1
+每实例独立 enroll.log；-warmup 0s -sync each -enroll-max 128；lbd 轮询

@@ -609,7 +609,7 @@ CPU 信号和 QPS 信号的差别主要体现在以下三个方面：
 | O2 两层伸缩 | 已完成。`runs/o2-direct/` 与 `runs/o2-nodewait/` 的同曲线对照、预测和结论见下文。 |
 | O3 扩错层 | 已完成。初轮 OOM 与 512M 中止记录、有界写入三轮对照及结论见下文，原始数据在 `runs/o3-*`。 |
 | O4 Kubernetes 的 HPA | 已完成。单节点 K3s 的 Deployment、Service、HPA 清单见 `deploy/o4-k3s.yaml`；测前预测见 `runs/o4-prediction.md`，完整原始数据与结论见 `runs/o4-hpa/` 及下文。 |
-| O5 换负载均衡器 | <未做 / 配置文件、`runs/` 目录、结论> |
+| O5 换负载均衡器 | 已完成。开源 Nginx 配置见 `deploy/o5-nginx.conf`，主动探测与故障注入见 `scripts/o5-health.py`、`scripts/o5.sh`，C1/C3 原始数据及比较见 `runs/o5-nginx-*/` 与下文。 |
 | O6 两台主机 | <未做 / 拓扑、`runs/` 目录、结论> |
 | O7 迁移到小组项目 | <未做 / 仓库链接、做了什么、结论> |
 
@@ -775,6 +775,40 @@ Deployment 起步 2 Pod、最多 4 Pod，每个 Pod 申请并限制 `250m` CPU�
 四个 Pod 全 Ready 后，第 319～450 秒仅有 4 个错误，但 131 秒的 p99 全部超过 200 ms。压测后四个 Pod `/api/courses/{id}` 的 200 累计计数依次为 37107、50609、28488、805（`pod-metrics-*.txt`）；第四个 Pod 仅处理约 0.7% 的服务端成功请求。Kubernetes Service 在建立 TCP 连接时选择端点，客户端复用 HTTP 连接；这种连接级分流与 `lbd` 按请求轮转不同，**很可能**使新增 Pod 难以分担已有长连接上的峰值流量。原始数据证明了明显不均衡与长尾延迟，但没有单独隔离 NodePort 开销、CPU 节流或连接分流各自的影响，不能把 351 秒缺口全归于 HPA 控制器（[Kubernetes Service 代理说明](https://kubernetes.io/docs/reference/networking/virtual-ips/)）。
 
 回落后第 527 秒 HPA 的 CPU 指标已降至约 23%，第 584 秒约 8%，曲线结束时仍是 4 Pod；负载结束后继续观察到第 768.4 秒从 4 缩到 3、第 798.4 秒从 3 缩到 2（`postrun-events.yaml`、`postrun-state.txt`）。这符合默认 300 秒缩容稳定窗口的行为。O4 的 35.1 Pod·分钟少于 B2 的 36.9 实例·分钟，但两套入口与运行时不同：B2 经 `lbd`、模拟 20 秒拉镜像且实例绑核 1；O4 经 NodePort、镜像预导入、Pod 未绑核并与 K3s 控制面共享主机。两轮各只运行一次且日期不同，因此表格是实现与观测行为的对照，不是仅改变 HPA 控制器的严格因果实验。测前预测中的首次扩容和首个 Pod Ready 大体吻合，缺口 70～130 秒被实测 351 秒否定；原因主要在预测没有计入第二次扩容迟滞及四副本时的严重流量不均衡。
+
+### O5 换负载均衡器：Nginx 重做 C1、C3
+
+#### 配置与测前预测
+
+2026-11-29 在原 C1/C3 的同一台 2 vCPU 云服务器上安装 Ubuntu 的开源 Nginx 1.24.0。压测期间暂停 K3s 以释放主机资源，结束后恢复到原来的两副本 HPA 状态。Nginx 使用独立的 `127.0.0.1:8085` 入口，原 `lbd` 的 8080 没有参与 O5 业务流量；三台 `enrolld` 使用 8201～8203 端口、`AllowedCPUs=1`、各 `CPUQuota=25%`、`MemoryMax=128M`、`-warmup 60s -work 1000000`，Nginx 与 loadgen 绑核 0。每轮均是 C1/C3 原用的 `168@240s` Poisson 曲线、随机种子 1、2 秒客户端超时和 200 ms SLO。被杀实例由 systemd 在 20 秒后重启，再经历 60 秒预热；原 C1 则由 `scaler` 发现退出后补建，所以“停止检出”机制不同。参数和完整展开配置见两轮 `meta.txt`、`nginx-expanded.conf`。
+
+`deploy/o5-nginx.conf` 为 upstream 设置 `max_fails=3 fail_timeout=5s`、代理超时和 `proxy_next_upstream`，由 Nginx 对真实请求做被动失败判断与重试。开源 Nginx 没有内建的主动 HTTP 健康检查，该功能属于 NGINX Plus（[官方文档](https://docs.nginx.com/nginx/admin-guide/load-balancer/http-health-check/)）；因此 `scripts/o5-health.py` 每秒并发探测三台的 `/readyz`，500 ms 超时、连续失败 3 次标 `down`、连续成功 2 次标 `up`，状态变化时重写 upstream include 并执行 `nginx -t`、平滑 reload。检出时刻取 `health-events.csv` 的 reload 后事件；Nginx 被动摘除没有单独事件接口，不能从这份日志反推出它的精确时刻。配置方式比 `lbd` 的内建主动探测和管理 API 多了一个外部控制进程。测前预测已在负载前单独提交为 `runs/o5-prediction.md`。
+
+运行 `bash scripts/o5.sh c1` 和 `bash scripts/o5.sh c3`，再分别用 `python3 scripts/o5-summarize.py runs/o5-nginx-c1`、`... runs/o5-nginx-c3` 生成摘要。C3 第一次预检曾读到上轮遗留的健康状态，Nginx 实际 upstream 全 `down`，返回 502；该次在启动 loadgen 前中止，证据保存在 `runs/o5-nginx-c3-attempt/`。脚本已修正为清理旧状态并等待 Nginx `/readyz` 实际返回 200，随后完整重跑。两次正式运行各有 240 行逐秒结果、40501 个请求，原始 `steps.csv`、`timeline.csv`、注入与探测事件、Nginx 访问/错误日志均在各自 `runs/` 目录；服务器先提交推送，随后拉回本地。
+
+#### C1 停止与卡住
+
+| 指标 | 原 C1 `lbd` | O5 Nginx |
+|---|---:|---:|
+| 杀死实例后判定不可用 / s | 0.1（`scaler` 通知） | 2.04（外部探测） |
+| 杀死实例后恢复 / s | 83.1 | 82.04 |
+| 暂停 20 秒后判定不可用 / s | 3.0 | 2.53 |
+| 暂停注入至恢复 / s | 21.5 | 21.03 |
+| 全程客户端错误 / 40501 | 177 | 120 |
+| 缺口 / s | 5 | 3 |
+
+Nginx 组在第 60.00 秒杀死 8202，第 62.04 秒主动标 `down`，第 142.04 秒重新标 `up`；第 160.01 秒暂停 8203，第 162.54 秒标 `down`，第 181.04 秒恢复 `up`（`runs/o5-nginx-c1/summary.md`、`marks.csv`、`health-events.csv`）。120 个错误均是客户端超时，落在第 160～163 秒的 3 秒缺口；杀死 8202 的阶段没有客户端错误。Nginx 访问日志中共 80 个请求尝试了多个上游，其中杀死后的第 60～80 秒有 3 个，暂停阶段第 160～182 秒有 77 个。原 C1 的 177 个错误为 135 个超时及 42 个 502（`runs/c1-stop/steps.csv`）。Nginx 的被动失败与请求重试可在主动探测完成前减轻业务错误，但本次不能把少 57 个错误全归因于某一项机制：原 `lbd` 还接收 `scaler` 的进程退出通知，两轮运行日期也不同。
+
+#### C3 慢实例与探测盲区
+
+| 指标 | 原 C3 `lbd` 默认 | 原 C3 `lbd -outlier` | O5 Nginx |
+|---|---:|---:|---:|
+| 注入 | 8102：25%→14%，约 60～180 秒 | 同左 | 8202：25%→14%，第 60.00～180.02 秒 |
+| 摘除慢实例 | 无 | 首次约 35.8 秒后，合计 3 次 | 无 |
+| 全程客户端 p99 / ms | 20.68 | 15.38 | 33.25 |
+| 错误 / 缺口 | 0 / 0 秒 | 0 / 0 秒 | 0 / 0 秒 |
+
+Nginx 组的 8202 在降配额期间仍对 `/readyz` 返回 200，主动探测日志没有 `down`；代理超时也未触发被动失败与重试（`runs/o5-nginx-c3/health-events.csv`、`summary.md`）。从 Nginx 访问日志计算，第 60～180 秒 8202 的上游 p99 为 61 ms，8201、8203 各为 13 ms，三台请求尝试数约各 13500。**健康检查只能说明进程响应探针，不能发现业务变慢。** 原 `lbd` 默认组同样未摘除；启用 `-outlier` 后才依据相对 p99 把慢实例短时摘除。开源 Nginx 的本次配置没有该离群规则，因此不能把它与 `lbd -outlier` 视为同一保护策略。两种代理的延迟统计口径不同：Nginx 上游时间来自访问日志，原 `lbd` 的后端 p99 来自 Prometheus 30 秒直方图窗口；表中的客户端 p99 可直接比较，但各轮只跑一次且并非同一时刻，不能把数值差异单独归因于代理软件。
 
 ## 8. 成员分工
 

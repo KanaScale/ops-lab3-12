@@ -1,0 +1,34 @@
+2026/11/29 17:15:30 [notice] 1479718#1479718: using the "epoll" event method
+2026/11/29 17:15:30 [notice] 1479718#1479718: nginx/1.24.0 (Ubuntu)
+2026/11/29 17:15:30 [notice] 1479718#1479718: OS: Linux 6.8.0-136-generic
+2026/11/29 17:15:30 [notice] 1479718#1479718: getrlimit(RLIMIT_NOFILE): 65535:65535
+2026/11/29 17:15:30 [notice] 1479719#1479719: start worker processes
+2026/11/29 17:15:30 [notice] 1479719#1479719: start worker process 1479721
+2026/11/29 17:16:31 [notice] 1479719#1479719: signal 1 (SIGHUP) received from 1480022, reconfiguring
+2026/11/29 17:16:31 [notice] 1479719#1479719: reconfiguring
+2026/11/29 17:16:31 [notice] 1479719#1479719: using the "epoll" event method
+2026/11/29 17:16:31 [notice] 1479719#1479719: start worker processes
+2026/11/29 17:16:31 [notice] 1479719#1479719: start worker process 1480023
+2026/11/29 17:16:31 [notice] 1479721#1479721: gracefully shutting down
+2026/11/29 17:16:31 [notice] 1479721#1479721: exiting
+2026/11/29 17:16:31 [notice] 1479721#1479721: exit
+2026/11/29 17:16:31 [notice] 1479719#1479719: signal 17 (SIGCHLD) received from 1479721
+2026/11/29 17:16:31 [notice] 1479719#1479719: worker process 1479721 exited with code 0
+2026/11/29 17:16:31 [notice] 1479719#1479719: signal 29 (SIGIO) received
+2026/11/29 17:16:32 [info] 1480023#1480023: *1 client 127.0.0.1 closed keepalive connection
+2026/11/29 17:16:32 [info] 1480023#1480023: *3 client 127.0.0.1 closed keepalive connection
+2026/11/29 17:20:32 [info] 1480023#1480023: *37116 client 127.0.0.1 closed keepalive connection
+2026/11/29 17:20:32 [info] 1480023#1480023: *37115 client 127.0.0.1 closed keepalive connection
+2026/11/29 17:20:32 [info] 1480023#1480023: *36828 client 127.0.0.1 closed keepalive connection
+2026/11/29 17:20:32 [info] 1480023#1480023: *36826 client 127.0.0.1 closed keepalive connection
+2026/11/29 17:20:32 [info] 1480023#1480023: *36188 client 127.0.0.1 closed keepalive connection
+2026/11/29 17:20:32 [info] 1480023#1480023: *35703 client 127.0.0.1 closed keepalive connection
+2026/11/29 17:20:32 [info] 1480023#1480023: *39222 client 127.0.0.1 closed keepalive connection
+2026/11/29 17:20:32 [info] 1480023#1480023: *34700 client 127.0.0.1 closed keepalive connection
+2026/11/29 17:20:34 [notice] 1479719#1479719: signal 3 (SIGQUIT) received from 1481125, shutting down
+2026/11/29 17:20:34 [notice] 1480023#1480023: gracefully shutting down
+2026/11/29 17:20:34 [notice] 1480023#1480023: exiting
+2026/11/29 17:20:34 [notice] 1480023#1480023: exit
+2026/11/29 17:20:34 [notice] 1479719#1479719: signal 17 (SIGCHLD) received from 1480023
+2026/11/29 17:20:34 [notice] 1479719#1479719: worker process 1480023 exited with code 0
+2026/11/29 17:20:34 [notice] 1479719#1479719: exit

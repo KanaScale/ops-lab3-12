@@ -1,0 +1,2 @@
+Nov 29 17:12:26 ecs-af06 systemd[1]: Started lab3-o5-c3-8201.service - /root/ops-lab3-o5/bin/enrolld -addr 127.0.0.1:8201 -data /root/ops-lab3-o5/data/o5-c3-8201 -warmup 60s -work 1000000.
+Nov 29 17:12:26 ecs-af06 enrolld[1478675]: 2026/11/29 17:12:26 enrolld v1 监听 127.0.0.1:8201；GOMAXPROCS=1；cgroup /sys/fs/cgroup/system.slice/lab3-o5-c3-8201.service；预热 1m0s；读：work=1000000、pool=32、db-ms=2；写：sync=each

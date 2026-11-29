@@ -1,0 +1,10 @@
+case: c1
+commit: ea452d38d7406540ca715278085242efe8023e06
+host: Linux 6.8.0-136-generic x86_64
+nginx: nginx version: nginx/1.24.0 (Ubuntu)
+CPU: 2 logical; backend AllowedCPUs=1 CPUQuota=25%; loadgen and Nginx CPU0
+backend: 8201,8202,8203; -warmup 60s -work 1000000; MemoryMax=128M
+health: /readyz every 1s, timeout 500ms, fall 3, rise 2; external helper plus Nginx passive max_fails=3 fail_timeout=5s
+loadgen: 168@240s; poisson; seed 1; timeout 2s; slo 0.2s; stop-below 0
+start: 2026-11-29T17:08:01+08:00
+end: 2026-11-29T17:12:03+08:00

@@ -1,0 +1,9 @@
+Nov 29 17:06:59 ecs-af06 systemd[1]: Started lab3-o5-c1-8202.service - /root/ops-lab3-o5/bin/enrolld -addr 127.0.0.1:8202 -data /root/ops-lab3-o5/data/o5-c1-8202 -warmup 60s -work 1000000.
+Nov 29 17:06:59 ecs-af06 enrolld[1476887]: 2026/11/29 17:06:59 enrolld v1 监听 127.0.0.1:8202；GOMAXPROCS=1；cgroup /sys/fs/cgroup/system.slice/lab3-o5-c1-8202.service；预热 1m0s；读：work=1000000、pool=32、db-ms=2；写：sync=each
+Nov 29 17:09:01 ecs-af06 systemd[1]: lab3-o5-c1-8202.service: Sent signal SIGKILL to main process 1476887 (enrolld) on client request.
+Nov 29 17:09:01 ecs-af06 systemd[1]: lab3-o5-c1-8202.service: Main process exited, code=killed, status=9/KILL
+Nov 29 17:09:01 ecs-af06 systemd[1]: lab3-o5-c1-8202.service: Failed with result 'signal'.
+Nov 29 17:09:01 ecs-af06 systemd[1]: lab3-o5-c1-8202.service: Consumed 7.409s CPU time.
+Nov 29 17:09:22 ecs-af06 systemd[1]: lab3-o5-c1-8202.service: Scheduled restart job, restart counter is at 1.
+Nov 29 17:09:22 ecs-af06 systemd[1]: Started lab3-o5-c1-8202.service - /root/ops-lab3-o5/bin/enrolld -addr 127.0.0.1:8202 -data /root/ops-lab3-o5/data/o5-c1-8202 -warmup 60s -work 1000000.
+Nov 29 17:09:22 ecs-af06 enrolld[1477776]: 2026/11/29 17:09:22 enrolld v1 监听 127.0.0.1:8202；GOMAXPROCS=1；cgroup /sys/fs/cgroup/system.slice/lab3-o5-c1-8202.service；预热 1m0s；读：work=1000000、pool=32、db-ms=2；写：sync=each

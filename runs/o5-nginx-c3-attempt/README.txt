@@ -1,0 +1,1 @@
+C3 first attempt aborted before loadgen: stale data/o5-health-state.json made preflight hit all-down Nginx upstream and return HTTP 502. scripts/o5.sh was fixed and the complete run is in runs/o5-nginx-c3/.

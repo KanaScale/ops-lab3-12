@@ -1,0 +1,2 @@
+nginx: the configuration file /root/ops-lab3-o5/deploy/o5-nginx.conf syntax is ok
+nginx: configuration file /root/ops-lab3-o5/deploy/o5-nginx.conf test is successful

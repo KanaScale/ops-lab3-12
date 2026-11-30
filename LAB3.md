@@ -1,4 +1,4 @@
-# 实验 3 记录：第 <组号> 组
+# 实验 3 记录：第 12 组
 
 评分时依据本文件和 `runs/` 中的原始数据核对。本文件中的每一个数值，都须能在某个 `runs/<名字>/` 的文件中找到：表格用 `scripts/table.sh` 生成或从 `summary.md` 中复制后粘贴，其他数值注明出处（例如“`runs/b2-cpu/summary.md` 缺口表第 1 行”）。不要只贴截图。将 `<填写>` 替换为本组的内容。
 
@@ -21,6 +21,10 @@
 ## 2. 任务 A：配额，节流与 OOM
 
 ### 2.1 A1 配额算术
+
+```sh
+for n in 1 2; do sudo systemd-run --quiet --scope -p CPUQuota=50% bin/enrolld -burn "$n" -for 10s; done
+```
 
 #### 测前预测
 
@@ -63,6 +67,33 @@ GOMAXPROCS=2，忙线程 2 个，计数 10.0 秒
 
 ```text
 throttle_ratio      sum(rate(cgroup_cpu_throttled_periods_total{job="enrolld"}[${window}])) / sum(rate(cgroup_cpu_periods_total{job="enrolld"}[${window}]))
+```
+
+#### 指令
+```sh
+sudo systemctl stop lab3-a 2>/dev/null || true
+sudo systemctl reset-failed lab3-a 2>/dev/null || true
+sudo systemd-run --unit=lab3-a -p CPUQuota=100% -p MemoryMax=256M "$PWD/bin/enrolld" -addr 127.0.0.1:8081 -data "$PWD/data/a" -work 2000000
+
+scripts/run.sh def-a2-base -url http://127.0.0.1:8081/api/courses/1 -rates 30,60 -step 20s
+scripts/table.sh runs/def-a2-base ok_rps p99_ms cpu_ms_per_req
+
+scripts/run.sh def-a2-q100 -url http://127.0.0.1:8081/api/courses/1 -rates 90,90 -step 20s
+scripts/table.sh runs/def-a2-q100 ok_rps p50_ms p99_ms gomaxprocs cg_limit_cores throttle_ratio
+
+sudo systemctl set-property --runtime lab3-a CPUQuota=50%
+scripts/run.sh def-a2-q50 -url http://127.0.0.1:8081/api/courses/1 -rates 90,90 -step 20s
+scripts/table.sh runs/def-a2-q50 ok_rps p50_ms p99_ms gomaxprocs cg_limit_cores throttle_ratio
+
+sudo systemctl set-property --runtime lab3-a CPUQuota=60%
+scripts/run.sh def-a2-q60 -url http://127.0.0.1:8081/api/courses/1 -rates 90,90 -step 20s
+scripts/table.sh runs/def-a2-q60 ok_rps p50_ms p99_ms gomaxprocs cg_limit_cores throttle_ratio
+
+sudo systemctl stop lab3-a
+sudo systemctl reset-failed lab3-a 2>/dev/null || true
+sudo systemd-run --unit=lab3-a -p CPUQuota=50% -p MemoryMax=256M --setenv=GOMAXPROCS=1 "$PWD/bin/enrolld" -addr 127.0.0.1:8081 -data "$PWD/data/a" -work 2000000
+scripts/run.sh def-a2-gmp1 -url http://127.0.0.1:8081/api/courses/1 -rates 90,90 -step 20s
+scripts/table.sh runs/def-a2-gmp1 ok_rps p50_ms p99_ms gomaxprocs cg_limit_cores throttle_ratio
 ```
 
 #### 基线结果
@@ -773,7 +804,10 @@ CPU 信号和 QPS 信号的差别主要体现在以下三个方面：
 
 #### 补充实验：增加写者直到持久化写 TPS 趋平
 
-- **方法与口径：** 在同一块 `/dev/vda1` 上并行运行 4、8、16、32、48 个 `enrolld -bench-fsync` 写入进程，每个进程使用独立目录，完成 20000 次约 100 字节的“追加记录 + fsync”。这与 `/api/enroll -sync each` 的持久化写入动作相同。用各组完成的总次数除以整组实际耗时，得到持久化写 TPS。脚本为 `scripts/o3-fsync-scale.sh`，原始记录在 `runs/o3-fsync-scale/`。
+- **方法与口径：** 
+    - 在同一块 `/dev/vda1` 上并行运行 4、8、16、32、48 个 `enrolld -bench-fsync` 写入进程，每个进程使用独立目录，完成 20000 次约 100 字节的“追加记录 + fsync”。
+    - 这与 `/api/enroll -sync each` 的持久化写入动作相同。用各组完成的总次数除以整组实际耗时，得到持久化写 TPS。
+    - 脚本为 `scripts/o3-fsync-scale.sh`，原始记录在 `runs/o3-fsync-scale/`。
 
 | 并行写者 | 完成写入数 | 整组耗时 / s | 持久化写 TPS | 平均单次 fsync / ms |
 |---:|---:|---:|---:|---:|
@@ -783,21 +817,36 @@ CPU 信号和 QPS 信号的差别主要体现在以下三个方面：
 | 32 | 640000 | 90.105 | 7103 | 4.21 |
 | 48 | 960000 | 130.168 | 7375 | 5.98 |
 
-- **结果与判断：** 写者从 16 增至 32 时，TPS 增加约 29%；从 32 增至 48 时只增加约 3.8%，而平均 fsync 耗时从 4.21 增至 5.98 ms。相同两组的磁盘写操作约为 8053、8079 次/秒，平均队列长度从 8.53 增至 12.10，写等待从 1.04 增至 1.48 ms（各组 `iostat.log` 的逐秒记录，跳过首行开机累计值）；CPU 用户态与内核态合计仅占 20.6%、22.3%（`mpstat.log`）。**增加写者后，吞吐增益明显趋平，等待继续增长；这组结果支持共享盘持久化写入成为约 7.1～7.4 千次/秒处的扩容瓶颈。**
-- **适用范围：** 每档只测一次，云盘性能也可能随时间波动；表中是同盘追加并 fsync 的 TPS，不等于经 lbd 的 HTTP 成功 TPS。固定 4000 请求/秒的 HTTP 初测在 16 实例时全部成功（`runs/o3-ceiling-4000-n16/`）；8000 请求/秒尝试中 loadgen 被全局 OOM 终止，未计入瓶颈结果（`runs/o3-ceiling-8000-attempt-n16/`）。
+- **结果与判断：** 
+    - 写者从 16 增至 32 时，TPS 增加约 29%；从 32 增至 48 时只增加约 3.8%，而平均 fsync 耗时从 4.21 增至 5.98 ms。
+    - 相同两组的磁盘写操作约为 8053、8079 次/秒，平均队列长度从 8.53 增至 12.10，写等待从 1.04 增至 1.48 ms（各组 `iostat.log` 的逐秒记录，跳过首行开机累计值）；
+    - CPU 用户态与内核态合计仅占 20.6%、22.3%（`mpstat.log`）。
+    - **增加写者后，吞吐增益明显趋平，等待继续增长；这组结果支持共享盘持久化写入成为约 7.1～7.4 千次/秒处的扩容瓶颈。**
+- **适用范围：** 
+    - 每档只测一次，云盘性能也可能随时间波动；表中是同盘追加并 fsync 的 TPS，不等于经 lbd 的 HTTP 成功 TPS。
+    - 固定 4000 请求/秒的 HTTP 初测在 16 实例时全部成功（`runs/o3-ceiling-4000-n16/`）；
+    - 8000 请求/秒尝试中 loadgen 被全局 OOM 终止，未计入瓶颈结果（`runs/o3-ceiling-8000-attempt-n16/`）。
 
 ### O4 Kubernetes：K3s HPA 与 B2 CPU 对照
 
 #### 环境、方案与测前预测
 
-- **环境与镜像：** 2026-11-22 在 B2 所用的 2 vCPU、3531 MiB 云服务器上安装 K3s `v1.37.2+k3s1`，保留 metrics-server，关闭 Traefik 与 ServiceLB。
+- **环境与镜像：** 
+    - 2026-11-22 在 B2 所用的 2 vCPU、3531 MiB 云服务器上安装 K3s `v1.37.2+k3s1`，保留 metrics-server，关闭 Traefik 与 ServiceLB。
     - 服务器无法访问 Docker Hub；从该版本官方发布页下载离线镜像包，按官方 SHA256 清单校验后导入 containerd。`enrolld` 由 `scripts/o4-build-image.py` 打成 OCI 镜像并本机导入（[K3s 镜像导入文档](https://docs.k3s.io/add-ons/import-images)）。
     - 版本、安装参数和校验值见 `runs/o4-hpa/meta.txt`、`image-checksums.txt`；业务清单见 `deploy/o4-k3s.yaml`。
-- **部署与伸缩配置：** Deployment 从 2 Pod 起步，最多 4 Pod；每个 Pod 的 CPU 申请和上限均为 `250m`，内存申请 32 MiB、上限 128 MiB。`enrolld` 使用 `-warmup 60s -work 1000000`，readiness 探针每秒检查 `/readyz`。
+- **部署与伸缩配置：** 
+    - Deployment 从 2 Pod 起步，最多 4 Pod；
+    - 每个 Pod 的 CPU 申请和上限均为 `250m`，内存申请 32 MiB、上限 128 MiB。
+    - `enrolld` 使用 `-warmup 60s -work 1000000`，readiness 探针每秒检查 `/readyz`。
     - `autoscaling/v2` HPA 以平均 CPU 利用率 70% 为目标，不设置自定义 `behavior`；沿用控制器默认同步、未就绪及初始化 Pod 的指标处理、300 秒缩容稳定窗口（[Kubernetes HPA 文档](https://kubernetes.io/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/)）。
-- **负载与测前预测：** 从本机经 NodePort `30080` 运行与 B2 完全相同的 `scripts/plan.sh 33 330`，共 630 秒 Poisson 曲线。loadgen 绑核 0、2 秒超时、200 ms SLO、随机种子 1。
-    - 测前预测已单独提交至 `runs/o4-prediction.md`：预计首次扩容第 145～180 秒，新 Pod 第 210～270 秒 Ready，缺口 70～130 秒。
-- **复现与证据：** 依次执行 `python3 scripts/o4-build-image.py bin/enrolld /tmp/o4-enrolld.tar`、`k3s ctr -n k8s.io images import /tmp/o4-enrolld.tar`、`k3s kubectl apply -f deploy/o4-k3s.yaml`；待两个 Pod Ready 且 HPA 有 CPU 指标后，运行 `bash scripts/o4.sh o4-hpa`，再运行 `python3 scripts/o4-summarize.py runs/o4-hpa`。
+- **负载与测前预测：** 
+    - 从本机经 NodePort `30080` 运行与 B2 完全相同的 `scripts/plan.sh 33 330`，共 630 秒 Poisson 曲线。
+    - loadgen 绑核 0、2 秒超时、200 ms SLO、随机种子 1。
+    - 测前预测已单独提交至 `runs/o4-prediction.md`：**预计首次扩容第 145～180 秒，新 Pod 第 210～270 秒 Ready，缺口 70～130 秒。**
+- **复现与证据：** 
+    - 依次执行 `python3 scripts/o4-build-image.py bin/enrolld /tmp/o4-enrolld.tar`、`k3s ctr -n k8s.io images import /tmp/o4-enrolld.tar`、`k3s kubectl apply -f deploy/o4-k3s.yaml`；
+    - 待两个 Pod Ready 且 HPA 有 CPU 指标后，运行 `bash scripts/o4.sh o4-hpa`，再运行 `python3 scripts/o4-summarize.py runs/o4-hpa`。
     - `runs/o4-hpa/` 包含完整 `steps.csv`、630 行 `timeline.csv`、297 条约两秒一采的 `samples.jsonl`、HPA 描述、对象快照、事件及四个 Pod 的应用指标。**采样错误为 0，Pod 重启数均为 0。** 原始数据先在服务器提交推送，再拉到本地。
 
 #### 实测与对照
@@ -812,33 +861,59 @@ CPU 信号和 QPS 信号的差别主要体现在以下三个方面：
 | 慢成功请求 | 10275 | 22855 |
 | 实例或 Pod·分钟 | 36.9 | 35.1 |
 
-- **缺口与吞吐：** 缺口仍按任务 B 的口径计算：某秒有错误，或该秒成功请求 p99 超过 200 ms。O4 从第 141～491 秒连续缺口 350 秒，第 493 秒另有 1 秒；峰值成功吞吐为 286.0 请求/秒，p99 为 1659.52 ms（`summary.md`、`steps.csv`、`timeline.csv`）。
+- **缺口与吞吐：** 
+    - 缺口仍按任务 B 的口径计算：某秒有错误，或该秒成功请求 p99 超过 200 ms。
+    - O4 从第 141～491 秒连续缺口 350 秒，第 493 秒另有 1 秒；
+    - 峰值成功吞吐为 286.0 请求/秒，p99 为 1659.52 ms
+    （`summary.md`、`steps.csv`、`timeline.csv`）。
 - **扩容时间路径：**
     - 首个新增 Pod 比 B2 早约 15.7 秒 Ready，O4 错误请求比 B2 少 3317 个。
     - **第二次扩容比 B2 晚 98.3 秒，第四个 Pod 直到第 319.4 秒才 Ready。** HPA 在第 151～229 秒间多次看到原有 Pod 的 Ready 数在 0～2 之间波动。
-    - [HPA 默认算法](https://kubernetes.io/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/)对未就绪 Pod 和初始化期 CPU 样本作保守处理；采样只能确定两次决策相隔约 106 秒，不能把全部等待归因于单个默认参数。B2 的 `scaler` 每 15 秒最多创建 1 台，第二次创建发生在第一次后 15 秒，没有 HPA 的 CPU 初始化处理。
-- **四副本后的长尾：** 第 319～450 秒四个 Pod 全部 Ready，只有 4 个错误，但这 131 秒的 p99 全部超过 200 ms。
+    - [HPA 默认算法](https://kubernetes.io/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/)对未就绪 Pod 和初始化期 CPU 样本作保守处理；采样只能确定两次决策相隔约 106 秒，不能把全部等待归因于单个默认参数。
+    - B2 的 `scaler` 每 15 秒最多创建 1 台，第二次创建发生在第一次后 15 秒，没有 HPA 的 CPU 初始化处理。
+- **四副本后的长尾：** 
+    - 第 319～450 秒四个 Pod 全部 Ready，只有 4 个错误，但这 131 秒的 p99 全部超过 200 ms。
     - 四个 Pod 的业务 200 累计计数为 37107、50609、28488、805（`pod-metrics-*.txt`）；**第四个 Pod 仅处理约 0.7% 的服务端成功请求。**
     - Kubernetes Service 建立 TCP 连接时选择端点，客户端复用 HTTP 连接；与 `lbd` 按请求轮转相比，连接级分流很可能让新增 Pod 难以分担已有连接的流量（[Kubernetes Service 代理说明](https://kubernetes.io/docs/reference/networking/virtual-ips/)）。数据证明流量不均与长尾同时出现，但未单独隔离 NodePort 开销、CPU 节流和连接分流的影响。
-- **回落与缩容：** 第 527 秒 HPA CPU 指标约 23%，第 584 秒约 8%，曲线结束仍为 4 Pod；第 768.4 秒从 4 缩到 3，第 798.4 秒从 3 缩到 2（`postrun-events.yaml`、`postrun-state.txt`）。这符合默认 300 秒缩容稳定窗口的行为。
-- **预测核对与可比性：** 首次扩容与首个 Pod Ready 大体符合测前预测，**预计 70～130 秒的缺口被实测 351 秒否定。** 预测漏计了第二次扩容的等待及四副本时的流量不均。O4 的 35.1 Pod·分钟少于 B2 的 36.9 实例·分钟，但 B2 经 `lbd`、模拟 20 秒拉镜像且实例绑核 1；O4 经 NodePort、预导入镜像、Pod 未绑核并与 K3s 控制面共享主机。两轮各只测一次且日期不同，不能把差异仅归因于 HPA 控制器。
+- **回落与缩容：** 
+    - 第 527 秒 HPA CPU 指标约 23%，第 584 秒约 8%，曲线结束仍为 4 Pod；
+    - 第 768.4 秒从 4 缩到 3，第 798.4 秒从 3 缩到 2（`postrun-events.yaml`、`postrun-state.txt`）。这符合默认 300 秒缩容稳定窗口的行为。
+- **预测核对与可比性：** 
+    - 首次扩容与首个 Pod Ready 大体符合测前预测，**预计 70～130 秒的缺口被实测 351 秒否定。** 
+    - 预测漏计了第二次扩容的等待及四副本时的流量不均。
+    - O4 的 35.1 Pod·分钟少于 B2 的 36.9 实例·分钟，但 B2 经 `lbd`、模拟 20 秒拉镜像且实例绑核 1；
+    - O4 经 NodePort、预导入镜像、Pod 未绑核并与 K3s 控制面共享主机。两轮各只测一次且日期不同，不能把差异仅归因于 HPA 控制器。
+
+#### 结论与分析
+- **HPA 对未就绪、缺少有效 CPU 指标的 Pod 采用保守计算，等待更可靠的数据。**
+    - 因为 HPA 做决定时，新 Pod 的实际服务能力还不确定。
+    - 刚创建的 Pod 可能正在预热、尚未接流量，启动时的 CPU 也可能暂时偏高。
+    - 若只看旧 Pod 的高 CPU，**连续扩容可能在新 Pod 全部就绪后造成副本过多；**
+    - 若把启动时的 CPU 峰值当成业务压力，也会误判。
+- **代价就是突发流量时可能扩得不够快。**
+    - O4 里旧 Pod 已经很忙，新 Pod 又尚未稳定就绪，第二次扩容因此比自写的 scaler 晚得多。
+    - **这种设计优先抑制扩容过冲；它不能保证突发期间没有服务缺口。**
 
 ### O5 换负载均衡器：Nginx 重做 C1、C3
 
 #### 配置与测前预测
 
-- **环境与可比条件：** 2026-11-29 在原 C1/C3 的 2 vCPU 云服务器上安装开源 Nginx 1.24.0。O5 压测期间暂停 K3s，结束后恢复原来的两副本 HPA 状态。
+- **环境与可比条件：** 
+    - 2026-11-29 在原 C1/C3 的 2 vCPU 云服务器上安装开源 Nginx 1.24.0。O5 压测期间暂停 K3s，结束后恢复原来的两副本 HPA 状态。
     - Nginx 使用 `127.0.0.1:8085`，原 `lbd` 的 8080 不参与 O5 业务流量。三台 `enrolld` 使用 8201～8203 端口、`AllowedCPUs=1`、各 `CPUQuota=25%`、`MemoryMax=128M`、`-warmup 60s -work 1000000`；Nginx 和 loadgen 绑核 0。
     - 两轮均使用原 C1/C3 的 `168@240s` Poisson 曲线、随机种子 1、客户端 2 秒超时和 200 ms SLO。被杀实例由 systemd 等待 20 秒后重启，再预热 60 秒；原 C1 由 `scaler` 发现退出后补建，停止检出的路径不同。参数与展开配置见各轮 `meta.txt`、`nginx-expanded.conf`。
-- **被动与主动健康检查：** `deploy/o5-nginx.conf` 及其动态 upstream include 使用 `max_fails=3 fail_timeout=5s`、代理超时和 `proxy_next_upstream`，由 Nginx 根据真实请求判断失败并重试。
+- **被动与主动健康检查：** 
+    - `deploy/o5-nginx.conf` 及其动态 upstream include 使用 `max_fails=3 fail_timeout=5s`、代理超时和 `proxy_next_upstream`，由 Nginx 根据真实请求判断失败并重试。
     - **开源 Nginx 不内建主动 HTTP 健康检查；该能力属于 NGINX Plus。** 本次以 `scripts/o5-health.py` 每秒并发探测 `/readyz`：500 ms 超时、连续失败 3 次标 `down`、连续成功 2 次标 `up`，状态变化时改写 upstream include、执行 `nginx -t` 并平滑 reload（[官方说明](https://docs.nginx.com/nginx/admin-guide/load-balancer/http-health-check/)）。
     - 主动检出时间取 `health-events.csv` 中 reload 后的事件。Nginx 被动摘除没有单独事件接口，不能用该文件推算其精确时刻。相比 `lbd` 内建探测与管理 API，这套配置多一个外部控制进程。
-- **测前预测：** 预测留痕见 `runs/o5-prediction.md`。
+- **测前预测：** 
+    - 预测留痕见 `runs/o5-prediction.md`。
     - C1 杀死实例、暂停实例后，主动探测预计约 2.5～4.5 秒检出；杀死后的恢复约 82～86 秒，暂停 20 秒后的恢复约 21～23 秒。
     - C3 将 8202 配额从 25% 降至 14% 后，轻量 `/readyz` 预计仍通过，因此主动探测不摘除慢实例；是否出现 200 ms 缺口待测。
-- **复现与数据：** 运行 `bash scripts/o5.sh c1`、`bash scripts/o5.sh c3`，再分别运行 `python3 scripts/o5-summarize.py runs/o5-nginx-c1`、`python3 scripts/o5-summarize.py runs/o5-nginx-c3`。
+- **复现与数据：** 
+    - 运行 `bash scripts/o5.sh c1`、`bash scripts/o5.sh c3`，再分别运行 `python3 scripts/o5-summarize.py runs/o5-nginx-c1`、`python3 scripts/o5-summarize.py runs/o5-nginx-c3`。
     - C3 首次预检误读上轮遗留健康状态，Nginx 实际 upstream 全 `down` 并返回 502；这次在启动 loadgen 前中止，记录在 `runs/o5-nginx-c3-attempt/`。脚本修正为清理旧状态并等待 Nginx `/readyz` 返回 200 后，完整重跑。
-    - 两次正式运行各有 240 行逐秒结果、40501 个请求。`steps.csv`、`timeline.csv`、注入与探测事件、Nginx 访问/错误日志均在各自 `runs/` 目录；原始数据先在服务器提交推送，再拉回本地。
+    - 两次正式运行各有 240 行逐秒结果、40501 个请求。`steps.csv`、`timeline.csv`、注入与探测事件、Nginx 访问/错误日志均在各自 `runs/` 目录；
 
 #### C1 停止与卡住
 
@@ -851,9 +926,15 @@ CPU 信号和 QPS 信号的差别主要体现在以下三个方面：
 | 全程客户端错误 / 40501 | 177 | 120 |
 | 缺口 / s | 5 | 3 |
 
-- **停止与恢复：** 第 60.00 秒杀死 8202，第 62.04 秒主动标 `down`，第 142.04 秒重新标 `up`（`runs/o5-nginx-c1/summary.md`、`marks.csv`、`health-events.csv`）。杀死后的阶段没有客户端错误。
-- **暂停与恢复：** 第 160.01 秒暂停 8203，第 162.54 秒标 `down`，第 181.04 秒恢复 `up`。**本轮 120 个错误全部是客户端超时，集中在第 160～163 秒的 3 秒缺口。**
-- **请求重试：** Nginx 访问日志中有 80 个请求尝试了多个上游：杀死后的第 60～80 秒有 3 个，暂停阶段第 160～182 秒有 77 个。原 C1 有 135 个超时、42 个 502，共 177 个错误（`runs/c1-stop/steps.csv`）。
+- **停止与恢复：** 
+    - 第 60.00 秒杀死 8202，第 62.04 秒主动标 `down`，第 142.04 秒重新标 `up`（`runs/o5-nginx-c1/summary.md`、`marks.csv`、`health-events.csv`）。
+    - 杀死后的阶段没有客户端错误。
+- **暂停与恢复：** 
+    - 第 160.01 秒暂停 8203，第 162.54 秒标 `down`，第 181.04 秒恢复 `up`。
+    - **本轮 120 个错误全部是客户端超时，集中在第 160～163 秒的 3 秒缺口。**
+- **请求重试：** 
+    - Nginx 访问日志中有 80 个请求尝试了多个上游：杀死后的第 60～80 秒有 3 个，暂停阶段第 160～182 秒有 77 个。
+    - 原 C1 有 135 个超时、42 个 502，共 177 个错误（`runs/c1-stop/steps.csv`）。
 - **比较边界：** Nginx 的被动失败和请求重试可在主动探测完成前缓和故障，但不能把本轮少 57 个错误全归于某项机制：原 `lbd` 还收到 `scaler` 的进程退出通知，两轮日期也不同。
 
 #### C3 慢实例与探测盲区
@@ -865,11 +946,37 @@ CPU 信号和 QPS 信号的差别主要体现在以下三个方面：
 | 全程客户端 p99 / ms | 20.68 | 15.38 | 33.25 |
 | 错误 / 缺口 | 0 / 0 秒 | 0 / 0 秒 | 0 / 0 秒 |
 
-- **慢实例定位：** 8202 在降配额期间仍对 `/readyz` 返回 200，主动探测日志没有 `down`，代理超时也没有触发被动失败或重试（`runs/o5-nginx-c3/health-events.csv`、`summary.md`）。
+- **慢实例定位：** 
+    - 8202 在降配额期间仍对 `/readyz` 返回 200，主动探测日志没有 `down`，代理超时也没有触发被动失败或重试（`runs/o5-nginx-c3/health-events.csv`、`summary.md`）。
     - 第 60～180 秒，8202 的 Nginx 上游 p99 为 61 ms，8201、8203 各为 13 ms；三台请求尝试数约各 13500。
     - **健康检查只能确认进程响应探针，不能发现业务接口变慢。** 原 `lbd` 默认组同样未摘除慢实例。
-- **离群策略差别：** 原 `lbd` 启用 `-outlier` 后依据相对 p99 短时摘除 8102；本次开源 Nginx 配置没有该规则，不能把它与 `lbd -outlier` 视为同一保护策略。
-- **统计口径与局限：** Nginx 上游耗时来自访问日志，原 `lbd` 后端 p99 来自 Prometheus 30 秒直方图窗口；表中的客户端 p99 可比较。各轮只跑一次且不在同一时刻，不能把数值差异单独归因于代理软件。
+- **离群策略差别：** 
+    - 原 `lbd` 启用 `-outlier` 后依据相对 p99 短时摘除 8102；
+    - 本次开源 Nginx 配置没有该规则，不能把它与 `lbd -outlier` 视为同一保护策略。
+- **统计口径与局限：** 
+    - Nginx 上游耗时来自访问日志，原 `lbd` 后端 p99 来自 Prometheus 30 秒直方图窗口；
+    - 表中的客户端 p99 可比较。各轮只跑一次且不在同一时刻，不能把数值差异单独归因于代理软件。
+
+#### 结论与分析
+- 进程状态检测比 HTTP 健康检查更快，但适用范围有限。
+    - 对于进程被杀死的情况，原 lbd 借助 scaler 的退出通知，仅需 0.1s 即可摘除实例，而 Nginx 外部主动探测需要 2.04s。
+    - 但对于进程仍然存在、无法响应请求的情况，仍然需要 HTTP 健康检查。
+- 被动故障检测和请求重试能够弥补主动健康检查的滞后性。
+    - Nginx 虽然在进程被杀死后需要 2.04s 才完成主动摘除，但该阶段没有出现客户端错误。
+    - 这说明不必等到主动健康检查完成，也可以通过被动检测和请求重试缓解故障影响。
+- 故障检测和请求重试无法完全消除服务中断。
+    - 在实例被暂停时，Nginx 仍然产生了 120 个超时请求，形成了 3s 的缺口。
+    - 说明对于无法立即返回错误的故障，请求可能在等待响应的过程中耗尽超时预算。
+- 故障检出与服务恢复是两个不同的问题。
+    - 两种负载均衡方案在进程被杀死后的恢复时间均约为 82～83s。
+    - 这说明恢复时间主要取决于实例重启、预热和就绪过程，而不是负载均衡器的故障检测速度。
+- 生产级组件也需要合理的机制组合，并会引入额外的运维成本。
+    - 本次开源 Nginx 需要借助外部探测脚本、动态配置和 reload 实现主动健康检查。
+    - 实验中还出现了残留健康状态导致全部 upstream 被标记为 down 的问题，说明引入额外控制机制也可能引入新的故障来源。
+- 不能简单地认为 Nginx 优于或劣于 lbd。
+    - 虽然 C1 中 Nginx 的错误数更少（120 vs. 177），但两者的故障检测路径、重试机制和实验时间不同，且各轮仅运行一次，因此不能将性能差异完全归因于负载均衡器本身。
+
+总体结论： **O5 验证了 C1、C3 中发现的问题在真实生产级负载均衡器中同样存在。要提高系统可用性，需要综合使用进程状态监测、主动健康检查、被动故障检测、请求重试和离群摘除等机制，而不能依赖单一的健康检查机制。**
 
 ## 8. 成员分工
 
@@ -877,7 +984,7 @@ CPU 信号和 QPS 信号的差别主要体现在以下三个方面：
 
 | GitHub 用户名 | 负责的部分 |
 |---|---|
-| KanaScale | 任务 0、A、B，选做 O2345 |
+| KanaScale | 任务 0、A、B，选做 O2,3,4,5 |
 | CynicDora | 任务 E |
 | Har0v0i86 | 任务 D |
 | fireDragon198 | 任务 C，选做 O1 |

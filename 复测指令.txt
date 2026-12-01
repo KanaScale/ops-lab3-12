@@ -1,0 +1,353 @@
+taskset -c 0 tools/node_exporter --web.listen-address=127.0.0.1:9100 > data/node_exporter.log 2>&1 &
+taskset -c 0 tools/prometheus --config.file=deploy/prometheus.yml --storage.tsdb.path=/dev/shm/lab3-prom --web.listen-address=127.0.0.1:9090
+
+
+A1：
+for n in 1 2; do sudo systemd-run --quiet --scope -p CPUQuota=50% bin/enrolld -burn "$n" -for 10s; done
+
+
+
+A2：
+sudo systemctl stop lab3-a 2>/dev/null || true
+sudo systemctl reset-failed lab3-a 2>/dev/null || true
+sudo systemd-run --unit=lab3-a -p CPUQuota=100% -p MemoryMax=256M "$PWD/bin/enrolld" -addr 127.0.0.1:8081 -data "$PWD/data/a" -work 2000000
+
+scripts/run.sh def-a2-base -url http://127.0.0.1:8081/api/courses/1 -rates 30,60 -step 20s
+scripts/table.sh runs/def-a2-base ok_rps p99_ms cpu_ms_per_req
+
+scripts/run.sh def-a2-q100 -url http://127.0.0.1:8081/api/courses/1 -rates 90,90 -step 20s
+scripts/table.sh runs/def-a2-q100 ok_rps p50_ms p99_ms gomaxprocs cg_limit_cores throttle_ratio
+
+sudo systemctl set-property --runtime lab3-a CPUQuota=50%
+scripts/run.sh def-a2-q50 -url http://127.0.0.1:8081/api/courses/1 -rates 90,90 -step 20s
+scripts/table.sh runs/def-a2-q50 ok_rps p50_ms p99_ms gomaxprocs cg_limit_cores throttle_ratio
+
+sudo systemctl set-property --runtime lab3-a CPUQuota=60%
+scripts/run.sh def-a2-q60 -url http://127.0.0.1:8081/api/courses/1 -rates 90,90 -step 20s
+scripts/table.sh runs/def-a2-q60 ok_rps p50_ms p99_ms gomaxprocs cg_limit_cores throttle_ratio
+
+sudo systemctl stop lab3-a
+sudo systemctl reset-failed lab3-a 2>/dev/null || true
+sudo systemd-run --unit=lab3-a -p CPUQuota=50% -p MemoryMax=256M --setenv=GOMAXPROCS=1 "$PWD/bin/enrolld" -addr 127.0.0.1:8081 -data "$PWD/data/a" -work 2000000
+scripts/run.sh def-a2-gmp1 -url http://127.0.0.1:8081/api/courses/1 -rates 90,90 -step 20s
+scripts/table.sh runs/def-a2-gmp1 ok_rps p50_ms p99_ms gomaxprocs cg_limit_cores throttle_ratio
+
+
+
+A3：
+sudo systemctl stop lab3-a
+sudo systemctl reset-failed lab3-a 2>/dev/null || true
+sudo systemd-run --unit=lab3-a -p MemoryMax=200M -p MemorySwapMax=0 "$PWD/bin/enrolld" -addr 127.0.0.1:8081 -data "$PWD/data/a"
+scripts/run.sh def-a3-oom -url 'http://127.0.0.1:8081/api/report?mb=8&ms=500' -rates 10,20,30 -step 20s
+scripts/table.sh runs/def-a3-oom ok_rps error_rate report_inflight_max rss_max_mb mem_current_max_mb
+# 展示 OOM 结果
+systemctl show -p ActiveState,Result,ExecMainStatus lab3-a; journalctl -u lab3-a --no-pager | tail -n 5; sudo dmesg | grep -i oom-kill | tail -n 2
+
+# 校准：先提高到 512M，只测 10、20 请求/秒，观察峰值并发与 RSS。
+sudo systemctl stop lab3-a 2>/dev/null || true
+sudo systemctl reset-failed lab3-a 2>/dev/null || true
+sudo systemd-run --unit=lab3-a -p MemoryMax=512M -p MemorySwapMax=0 "$PWD/bin/enrolld" -addr 127.0.0.1:8081 -data "$PWD/data/a"
+scripts/run.sh def-a3-calib20 -url 'http://127.0.0.1:8081/api/report?mb=8&ms=500' -rates 10,20 -step 20s
+scripts/table.sh runs/def-a3-calib20 ok_rps error_rate report_inflight_max rss_max_mb mem_current_max_mb
+
+# 改法一：实测峰值并发 19，(13 + 19×8×2)×1.1≈348.7 MiB，取 360M。
+sudo systemctl stop lab3-a
+sudo systemctl reset-failed lab3-a 2>/dev/null || true
+sudo systemd-run --unit=lab3-a -p MemoryMax=360M -p MemorySwapMax=0 "$PWD/bin/enrolld" -addr 127.0.0.1:8081 -data "$PWD/data/a"
+scripts/run.sh def-a3-m360 -url 'http://127.0.0.1:8081/api/report?mb=8&ms=500' -rates 10,20,30 -step 20s
+scripts/table.sh runs/def-a3-m360 ok_rps error_rate report_inflight_max rss_max_mb mem_current_max_mb
+systemctl show -p ActiveState,Result,ExecMainStatus lab3-a; journalctl -u lab3-a --no-pager | tail -n 5; sudo dmesg | grep -i oom-kill | tail -n 2
+
+# 改法二：保留 200M，最多并行处理 10 个报表；其余立即返回 503。
+sudo systemctl stop lab3-a 2>/dev/null || true
+sudo systemctl reset-failed lab3-a 2>/dev/null || true
+sudo systemd-run --unit=lab3-a -p MemoryMax=200M -p MemorySwapMax=0 "$PWD/bin/enrolld" -addr 127.0.0.1:8081 -data "$PWD/data/a" -report-max 10
+scripts/run.sh def-a3-cap10 -url 'http://127.0.0.1:8081/api/report?mb=8&ms=500' -rates 10,20,30 -step 20s
+scripts/table.sh runs/def-a3-cap10 ok_rps error_rate report_inflight_max rss_max_mb mem_current_max_mb
+sudo systemctl stop lab3-a
+
+
+B0：
+# 终端 B（前台；已启动时不要重复启动）：
+taskset -c 0 bin/lbd
+# [D] 确认 lbd 可用。
+curl -fsS -o /dev/null http://127.0.0.1:8090/config
+
+sudo taskset -c 0 bin/scaler -mode fixed -replicas 1
+# [D] 确认 scaler 可用、1 台后端 up=true
+curl -fsS http://127.0.0.1:8090/backends
+scripts/run3.sh def-b0-one -url http://127.0.0.1:8080/api/courses/1 -rates 20,40,60,80,100,120,140,160 -step 20s
+scripts/table.sh runs/def-b0-one ok_rps error_rate p99_ms
+
+
+
+B1：
+# 终端 C 改为常驻 4 台；等 4 台就绪后，终端 D 运行开放日曲线。
+# [C] 先 Ctrl-C 停止 B0 scaler。
+sudo taskset -c 0 bin/scaler -mode fixed -replicas 4
+# [D] 确认 4 台后端 up=true。
+curl -fsS http://127.0.0.1:8090/backends
+scripts/run3.sh def-b1-fixed -url http://127.0.0.1:8080/api/courses/1 -plan '33@120s,33~330@30s,330@300s,330~33@60s,33@120s'
+scripts/table.sh runs/def-b1-fixed ok_rps error_rate p99_ms
+# [D] 展示延迟、缺口与实例·分钟。
+cat runs/def-b1-fixed/summary.md
+
+
+
+B2：
+# B2 CPU：终端 C 起步 2 台、最多 4 台；${quota} 必须保留原样，由 scaler 替换。
+# [C] 先 Ctrl-C 停止 B1 scaler。
+sudo taskset -c 0 bin/scaler -mode reactive -min 2 -max 4 -signal 'avg(rate(cgroup_cpu_usage_seconds_total{job="instances"}[15s])) / ${quota}'
+# [D] 确认 2 台后端 up=true。
+curl -fsS http://127.0.0.1:8090/backends
+scripts/run3.sh def-b2-cpu -url http://127.0.0.1:8080/api/courses/1 -plan '33@120s,33~330@30s,330@300s,330~33@60s,33@120s'
+scripts/table.sh runs/def-b2-cpu ok_rps error_rate p99_ms
+cat runs/def-b2-cpu/summary.md
+
+# B2 请求率：本组单实例容量线 C=84 请求/秒。
+# [C] 先 Ctrl-C 停止 B2 CPU scaler。
+sudo taskset -c 0 bin/scaler -mode reactive -min 2 -max 4 -target 84 -signal 'sum(rate(lb_requests_total{backend!="none"}[15s])) / count(up{job="instances"} == 1)'
+# [D] 确认 2 台后端 up=true。
+curl -fsS http://127.0.0.1:8090/backends
+scripts/run3.sh def-b2-qps -url http://127.0.0.1:8080/api/courses/1 -plan '33@120s,33~330@30s,330@300s,330~33@60s,33@120s'
+scripts/table.sh runs/def-b2-qps ok_rps error_rate p99_ms
+cat runs/def-b2-qps/summary.md
+
+
+
+B3：
+# B3：本组定时表在负载开始后 20 秒预热到 4 台，490 秒调回最少 2 台。
+# [C] 先 Ctrl-C 停止 B2 请求率 scaler。
+sudo taskset -c 0 bin/scaler -mode reactive -min 2 -max 4 -schedule '+20s=4,+490s=2' -signal 'avg(rate(cgroup_cpu_usage_seconds_total{job="instances"}[15s])) / ${quota}'
+# [D] 确认 2 台后端 up=true。
+curl -fsS http://127.0.0.1:8090/backends
+scripts/run3.sh def-b3-sched -url http://127.0.0.1:8080/api/courses/1 -plan '33@120s,33~330@30s,330@300s,330~33@60s,33@120s'
+scripts/table.sh runs/def-b3-sched ok_rps error_rate p99_ms
+cat runs/def-b3-sched/summary.md
+
+
+C1：
+# [C]
+sudo taskset -c 0 bin/scaler -mode fixed -replicas 3
+curl -fsS http://127.0.0.1:8090/backends
+# 等三台后端均 up=true；以下在同一 Bash 终端执行，无需手动计时。
+# 先记住旧文件的修改时间，防止误把上次压测的 data/run-start 当作本次起点。
+old_mtime=$(stat -c %y data/run-start 2>/dev/null || true)
+scripts/run3.sh def-c1-stop \
+  -url http://127.0.0.1:8080/api/courses/1 \
+  -plan '168@240s' &
+runpid=$!
+# run3.sh 写出本轮起点后才开始负载；若它提前退出，则停止等待。
+until [ -s data/run-start ] && [ "$(stat -c %y data/run-start)" != "$old_mtime" ]; do
+  if ! kill -0 "$runpid" 2>/dev/null; then
+    wait "$runpid"
+    exit 1
+  fi
+  sleep 0.2
+done
+t0=$(cat data/run-start)
+wait_until() {
+  local delay=$((t0 + $1 - $(date +%s)))
+  if ((delay > 0)); then sleep "$delay"; fi
+}
+# 相对实际压测起点：第 60 秒杀 8102，第 160 秒暂停 8103，20 秒后自动恢复。
+wait_until 60
+sudo scripts/inject.sh kill 8102
+wait_until 160
+sudo scripts/inject.sh pause 8103 20
+wait "$runpid"
+scripts/table.sh runs/def-c1-stop ok_rps error_rate p99_ms timeout codes
+cat runs/def-c1-stop/summary.md
+
+
+C2：
+# C2 默认探测：终端 B 使用默认 lbd（间隔 1s、超时 500ms、fall=3、rise=2）。
+# 以下在同一 Bash 终端执行；第 40 秒暂停全部实例，2 秒后自动恢复。
+old_mtime=$(stat -c %y data/run-start 2>/dev/null || true)
+scripts/run3.sh def-c2-default \
+  -url http://127.0.0.1:8080/api/courses/1 \
+  -plan '168@120s' &
+runpid=$!
+until [ -s data/run-start ] && [ "$(stat -c %y data/run-start)" != "$old_mtime" ]; do
+  if ! kill -0 "$runpid" 2>/dev/null; then
+    wait "$runpid"
+    exit 1
+  fi
+  sleep 0.2
+done
+t0=$(cat data/run-start)
+wait_until() {
+  local delay=$((t0 + $1 - $(date +%s)))
+  if ((delay > 0)); then sleep "$delay"; fi
+}
+wait_until 40
+sudo scripts/inject.sh pause all 2
+wait "$runpid"
+scripts/table.sh runs/def-c2-default ok_rps error_rate p99_ms timeout codes
+cat runs/def-c2-default/summary.md
+
+# C2 灵敏探测：终端 B 按 Ctrl-C 停止旧 lbd，复制下一行；等三台重新健康再压测。
+# [B]
+taskset -c 0 bin/lbd -check-interval 500ms -check-timeout 200ms -fall 1
+# [D] 确认 3 台后端重新 up=true。
+curl -fsS http://127.0.0.1:8090/backends
+# 与默认组使用相同负载和第 40 秒注入时点，便于比较检出速度与错误数。
+old_mtime=$(stat -c %y data/run-start 2>/dev/null || true)
+scripts/run3.sh def-c2-sensitive \
+  -url http://127.0.0.1:8080/api/courses/1 \
+  -plan '168@120s' &
+runpid=$!
+until [ -s data/run-start ] && [ "$(stat -c %y data/run-start)" != "$old_mtime" ]; do
+  if ! kill -0 "$runpid" 2>/dev/null; then
+    wait "$runpid"
+    exit 1
+  fi
+  sleep 0.2
+done
+t0=$(cat data/run-start)
+wait_until() {
+  local delay=$((t0 + $1 - $(date +%s)))
+  if ((delay > 0)); then sleep "$delay"; fi
+}
+wait_until 40
+sudo scripts/inject.sh pause all 2
+wait "$runpid"
+scripts/table.sh runs/def-c2-sensitive ok_rps error_rate p99_ms timeout codes
+cat runs/def-c2-sensitive/summary.md
+
+
+
+C3：
+# C3 不摘除：终端 B 按 Ctrl-C 后改回默认 lbd；三台恢复健康再开始。
+# [B]
+taskset -c 0 bin/lbd
+# [D]
+curl -fsS http://127.0.0.1:8090/backends
+# 以下在同一 Bash 终端执行；第 60 秒降配额，第 180 秒恢复。
+old_mtime=$(stat -c %y data/run-start 2>/dev/null || true)
+scripts/run3.sh def-c3-slow \
+  -url http://127.0.0.1:8080/api/courses/1 \
+  -plan '168@240s' &
+runpid=$!
+until [ -s data/run-start ] && [ "$(stat -c %y data/run-start)" != "$old_mtime" ]; do
+  if ! kill -0 "$runpid" 2>/dev/null; then
+    wait "$runpid"
+    exit 1
+  fi
+  sleep 0.2
+done
+t0=$(cat data/run-start)
+wait_until() {
+  local delay=$((t0 + $1 - $(date +%s)))
+  if ((delay > 0)); then sleep "$delay"; fi
+}
+wait_until 60
+sudo scripts/inject.sh slow 8102 14
+wait_until 180
+sudo scripts/inject.sh restore 8102 25
+wait "$runpid"
+scripts/table.sh runs/def-c3-slow ok_rps error_rate p99_ms
+cat runs/def-c3-slow/summary.md
+
+
+# C3 离群摘除：终端 B 按 Ctrl-C，再用 -outlier 启动；其余条件不变。
+# [B]
+taskset -c 0 bin/lbd -outlier
+# [D] 等后端重新健康，再运行负载。
+curl -fsS http://127.0.0.1:8090/backends
+# 与不摘除组使用相同负载、相同的降配额和恢复时点。
+old_mtime=$(stat -c %y data/run-start 2>/dev/null || true)
+scripts/run3.sh def-c3-outlier \
+  -url http://127.0.0.1:8080/api/courses/1 \
+  -plan '168@240s' &
+runpid=$!
+until [ -s data/run-start ] && [ "$(stat -c %y data/run-start)" != "$old_mtime" ]; do
+  if ! kill -0 "$runpid" 2>/dev/null; then
+    wait "$runpid"
+    exit 1
+  fi
+  sleep 0.2
+done
+t0=$(cat data/run-start)
+wait_until() {
+  local delay=$((t0 + $1 - $(date +%s)))
+  if ((delay > 0)); then sleep "$delay"; fi
+}
+wait_until 60
+sudo scripts/inject.sh slow 8102 14
+wait_until 180
+sudo scripts/inject.sh restore 8102 25
+wait "$runpid"
+scripts/table.sh runs/def-c3-outlier ok_rps error_rate p99_ms
+cat runs/def-c3-outlier/summary.md
+
+
+
+
+D1：
+# [B] 先 Ctrl-C 停止带 -outlier 的 lbd，再启动默认 lbd。
+taskset -c 0 bin/lbd
+# [D]
+curl -fsS http://127.0.0.1:8090/backends
+# 168 请求/秒持续 180 秒；在压测第 30 秒自动触发直接替换。
+# 以下在同一 Bash 终端执行；旧文件的修改时间仅用于识别本轮起点，不删文件。
+old_mtime=$(stat -c %y data/run-start 2>/dev/null || true)
+scripts/run3.sh def-d1-naive \
+  -url http://127.0.0.1:8080/api/courses/1 \
+  -plan '168@180s' &
+runpid=$!
+until [ -s data/run-start ] && [ "$(stat -c %y data/run-start)" != "$old_mtime" ]; do
+  if ! kill -0 "$runpid" 2>/dev/null; then
+    wait "$runpid"
+    exit 1
+  fi
+  sleep 0.2
+done
+t0=$(cat data/run-start)
+wait_until() {
+  local delay=$((t0 + $1 - $(date +%s)))
+  if ((delay > 0)); then sleep "$delay"; fi
+}
+wait_until 30
+curl -X POST 'http://127.0.0.1:8091/rollout?version=v2&mode=naive'
+wait "$runpid"
+scripts/table.sh runs/def-d1-naive ok_rps error_rate p99_ms timeout codes
+cat runs/def-d1-naive/summary.md
+# 168 请求/秒持续 420 秒；在本轮压测第 30 秒自动触发排空加就绪。
+# 开始前确认上轮直接替换已经完成、三台后端都已恢复 up=true。
+curl -fsS http://127.0.0.1:8090/backends
+old_mtime=$(stat -c %y data/run-start 2>/dev/null || true)
+scripts/run3.sh def-d1-graceful \
+  -url http://127.0.0.1:8080/api/courses/1 \
+  -plan '168@420s' &
+runpid=$!
+until [ -s data/run-start ] && [ "$(stat -c %y data/run-start)" != "$old_mtime" ]; do
+  if ! kill -0 "$runpid" 2>/dev/null; then
+    wait "$runpid"
+    exit 1
+  fi
+  sleep 0.2
+done
+t0=$(cat data/run-start)
+wait_until() {
+  local delay=$((t0 + $1 - $(date +%s)))
+  if ((delay > 0)); then sleep "$delay"; fi
+}
+wait_until 30
+curl -X POST 'http://127.0.0.1:8091/rollout?version=v3&mode=graceful'
+wait "$runpid"
+scripts/table.sh runs/def-d1-graceful ok_rps error_rate p99_ms timeout codes
+cat runs/def-d1-graceful/summary.md
+
+
+
+
+D2：
+sudo taskset -c 0 bin/scaler -mode fixed -replicas 3 -restart on-failure -memory 64M -args '-warmup 10s -work 1000000 -leak-kb 16'
+# [D] 确认 3 台后端 up=true，再压测。
+curl -fsS http://127.0.0.1:8090/backends
+scripts/run3.sh def-d2-heal -url http://127.0.0.1:8080/api/courses/1 -plan '100@480s'
+scripts/table.sh runs/def-d2-heal ok_rps error_rate p99_ms timeout codes
+# [D] 展示成功率、缺口和实例重启次数。
+cat runs/def-d2-heal/summary.md
+systemctl show -p Id,NRestarts lab3-inst-8101 lab3-inst-8102 lab3-inst-8103

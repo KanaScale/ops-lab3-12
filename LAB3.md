@@ -22,10 +22,6 @@
 
 ### 2.1 A1 配额算术
 
-```sh
-for n in 1 2; do sudo systemd-run --quiet --scope -p CPUQuota=50% bin/enrolld -burn "$n" -for 10s; done
-```
-
 #### 测前预测
 
 `CPUQuota=50%` 对应每 100 ms 周期最多使用 50 ms CPU 时间：
@@ -69,33 +65,6 @@ GOMAXPROCS=2，忙线程 2 个，计数 10.0 秒
 throttle_ratio      sum(rate(cgroup_cpu_throttled_periods_total{job="enrolld"}[${window}])) / sum(rate(cgroup_cpu_periods_total{job="enrolld"}[${window}]))
 ```
 
-#### 指令
-```sh
-sudo systemctl stop lab3-a 2>/dev/null || true
-sudo systemctl reset-failed lab3-a 2>/dev/null || true
-sudo systemd-run --unit=lab3-a -p CPUQuota=100% -p MemoryMax=256M "$PWD/bin/enrolld" -addr 127.0.0.1:8081 -data "$PWD/data/a" -work 2000000
-
-scripts/run.sh def-a2-base -url http://127.0.0.1:8081/api/courses/1 -rates 30,60 -step 20s
-scripts/table.sh runs/def-a2-base ok_rps p99_ms cpu_ms_per_req
-
-scripts/run.sh def-a2-q100 -url http://127.0.0.1:8081/api/courses/1 -rates 90,90 -step 20s
-scripts/table.sh runs/def-a2-q100 ok_rps p50_ms p99_ms gomaxprocs cg_limit_cores throttle_ratio
-
-sudo systemctl set-property --runtime lab3-a CPUQuota=50%
-scripts/run.sh def-a2-q50 -url http://127.0.0.1:8081/api/courses/1 -rates 90,90 -step 20s
-scripts/table.sh runs/def-a2-q50 ok_rps p50_ms p99_ms gomaxprocs cg_limit_cores throttle_ratio
-
-sudo systemctl set-property --runtime lab3-a CPUQuota=60%
-scripts/run.sh def-a2-q60 -url http://127.0.0.1:8081/api/courses/1 -rates 90,90 -step 20s
-scripts/table.sh runs/def-a2-q60 ok_rps p50_ms p99_ms gomaxprocs cg_limit_cores throttle_ratio
-
-sudo systemctl stop lab3-a
-sudo systemctl reset-failed lab3-a 2>/dev/null || true
-sudo systemd-run --unit=lab3-a -p CPUQuota=50% -p MemoryMax=256M --setenv=GOMAXPROCS=1 "$PWD/bin/enrolld" -addr 127.0.0.1:8081 -data "$PWD/data/a" -work 2000000
-scripts/run.sh def-a2-gmp1 -url http://127.0.0.1:8081/api/courses/1 -rates 90,90 -step 20s
-scripts/table.sh runs/def-a2-gmp1 ok_rps p50_ms p99_ms gomaxprocs cg_limit_cores throttle_ratio
-```
-
 #### 基线结果
 配额 100% 时测得的每请求 CPU：4.27558 ms（`runs/a2-base/red.csv` 第 2 阶段的 `cpu_ms_per_req`；第 1 阶段为 4.3691 ms）。
 
@@ -130,7 +99,7 @@ scripts/table.sh runs/def-a2-gmp1 ok_rps p50_ms p99_ms gomaxprocs cg_limit_cores
 #### 50% 配额的影响
 
 - 按客户端 `steps.csv` 的 `all` 行，同一批 3600 个请求在两种配额下均全部成功，整体吞吐均为 90.0 请求/秒；
-- 整体 p99 从 10.93 ms 升至 42.66 ms，约为 3.90 倍。p50 约 7 ms，基本不变。
+- 整体 p99 从 10.93 ms 升至 43.45 ms，约为 3.97 倍。p50 约 7 ms，基本不变。
 - 50% 配额下的两个阶段平均用核仍低于 0.5，但分别有 27.14% 和 13.57% 的 cgroup 周期被节流，符合测前预测的 10%～30% 粗估。
 - 节流使一部分请求等待下一个配额周期，主要抬高尾延迟。
 
@@ -205,7 +174,7 @@ oom-kill: constraint=CONSTRAINT_MEMCG, oom_memcg=/system.slice/lab3-a.service, t
 
 #### 校准后的正式参数与复测前预测
 
-- **提高上限**：以约 13 MiB RSS 基线和校准峰值 19 估算，`(13 + 19 × 8 × 2) × 1.1 = 348.7 MiB`，取 `MemoryMax=360M`、`MemorySwapMax=0`。预计 20 请求/秒不再 OOM；30 请求/秒可能超出按目标负载配置的上限。
+- **提高上限**：以约 13 MiB RSS 基线和 `report_inflight_max` 的校准峰值 19 估算，`(13 + 19 × 8 × 2) × 1.1 = 348.7 MiB`，取 `MemoryMax=360M`、`MemorySwapMax=0`。预计 20 请求/秒不再 OOM；30 请求/秒可能超出按目标负载配置的上限。
 - **限制并发**：维持 `MemoryMax=200M`，取 `-report-max 10`；估算 `13 + 10 × 8 × 2 = 173 MiB < 200 MiB`。预计不再 OOM，但超额请求返回 503，且到达率越高拒绝越多。
 
 复测逐阶段结果如下。成功数、错误数和客户端 p99 来自各目录的 `steps.csv`；并发与内存峰值来自各目录的 `red.csv`。`a3-m360` 第 3 阶段的服务指标为空，是因为实例被 OOM 杀死；p99 只统计成功请求。
@@ -247,7 +216,7 @@ oom-kill: constraint=CONSTRAINT_MEMCG, oom_memcg=/system.slice/lab3-a.service, t
 - **压测有效性**：压测机没有发送滞后警告，`lag_p99_ms` 约 1.05～1.07 ms（`runs/b0-one/steps.csv`、`loadgen.log`）。
 - **单实例上限**：120 请求/秒阶段 `ok_rps=119.9`、无错误，但 p99=370.38 ms，已超过 200 ms 阈值；140 请求/秒开始出错（错误率 14.81%）。故约 120 请求/秒是出错前成功吞吐的测得下界，并非满足延迟阈值的工作负载。精确错误拐点在 120～140 之间，未细分。
 - **容量线**：按单实例 25% CPU 配额下约 119.9 请求/秒的成功吞吐，取 `C ≈ 0.7 × 119.9 ≈ 84` 请求/秒。
-- **负载曲线**：平时 33、峰值 330 请求/秒；`4 × C ≈ 336`，将峰值向下取整到 10 的倍数。`scripts/plan.sh 33 330` 得到 `33@120s,33~330@30s,330@300s,330~33@60s,33@120s`，共 630 秒。峰值需 `⌈330/84⌉=4` 台；两台即使各达到约 120 请求/秒，也无法承担峰值。
+- **负载曲线**：`P = 4 × C ≈ 336`，将峰值向下取整到 10 的倍数得到 330。峰值 330 请求/秒、平时 33 请求/秒；`scripts/plan.sh 33 330` 得到 `33@120s,33~330@30s,330@300s,330~33@60s,33@120s`，共 630 秒。峰值需 `⌈330/84⌉=4` 台；两台即使各达到约 120 请求/秒，也无法承担峰值。
 
 #### B1～B3 测前预测
 

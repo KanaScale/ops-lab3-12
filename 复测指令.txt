@@ -2,8 +2,11 @@ taskset -c 0 tools/node_exporter --web.listen-address=127.0.0.1:9100 > data/node
 taskset -c 0 tools/prometheus --config.file=deploy/prometheus.yml --storage.tsdb.path=/dev/shm/lab3-prom --web.listen-address=127.0.0.1:9090
 
 
+
+
 A1：
 for n in 1 2; do sudo systemd-run --quiet --scope -p CPUQuota=50% bin/enrolld -burn "$n" -for 10s; done
+
 
 
 
@@ -31,6 +34,9 @@ sudo systemctl reset-failed lab3-a 2>/dev/null || true
 sudo systemd-run --unit=lab3-a -p CPUQuota=50% -p MemoryMax=256M --setenv=GOMAXPROCS=1 "$PWD/bin/enrolld" -addr 127.0.0.1:8081 -data "$PWD/data/a" -work 2000000
 scripts/run.sh def-a2-gmp1 -url http://127.0.0.1:8081/api/courses/1 -rates 90,90 -step 20s
 scripts/table.sh runs/def-a2-gmp1 ok_rps p50_ms p99_ms gomaxprocs cg_limit_cores throttle_ratio
+
+
+
 
 
 
@@ -67,6 +73,10 @@ scripts/table.sh runs/def-a3-cap10 ok_rps error_rate report_inflight_max rss_max
 sudo systemctl stop lab3-a
 
 
+
+
+
+
 B0：
 # 终端 B（前台；已启动时不要重复启动）：
 taskset -c 0 bin/lbd
@@ -78,6 +88,9 @@ sudo taskset -c 0 bin/scaler -mode fixed -replicas 1
 curl -fsS http://127.0.0.1:8090/backends
 scripts/run3.sh def-b0-one -url http://127.0.0.1:8080/api/courses/1 -rates 20,40,60,80,100,120,140,160 -step 20s
 scripts/table.sh runs/def-b0-one ok_rps error_rate p99_ms
+
+
+
 
 
 
@@ -94,6 +107,8 @@ cat runs/def-b1-fixed/summary.md
 
 
 
+
+
 B2：
 # B2 CPU：终端 C 起步 2 台、最多 4 台；${quota} 必须保留原样，由 scaler 替换。
 # [C] 先 Ctrl-C 停止 B1 scaler。
@@ -103,6 +118,9 @@ curl -fsS http://127.0.0.1:8090/backends
 scripts/run3.sh def-b2-cpu -url http://127.0.0.1:8080/api/courses/1 -plan '33@120s,33~330@30s,330@300s,330~33@60s,33@120s'
 scripts/table.sh runs/def-b2-cpu ok_rps error_rate p99_ms
 cat runs/def-b2-cpu/summary.md
+
+
+
 
 # B2 请求率：本组单实例容量线 C=84 请求/秒。
 # [C] 先 Ctrl-C 停止 B2 CPU scaler。
@@ -115,6 +133,9 @@ cat runs/def-b2-qps/summary.md
 
 
 
+
+
+
 B3：
 # B3：本组定时表在负载开始后 20 秒预热到 4 台，490 秒调回最少 2 台。
 # [C] 先 Ctrl-C 停止 B2 请求率 scaler。
@@ -124,6 +145,9 @@ curl -fsS http://127.0.0.1:8090/backends
 scripts/run3.sh def-b3-sched -url http://127.0.0.1:8080/api/courses/1 -plan '33@120s,33~330@30s,330@300s,330~33@60s,33@120s'
 scripts/table.sh runs/def-b3-sched ok_rps error_rate p99_ms
 cat runs/def-b3-sched/summary.md
+
+
+
 
 
 C1：
@@ -165,6 +189,10 @@ cat runs/def-c1-stop/summary.md
 bash scripts/retest-c1.sh
 
 
+
+
+
+
 C2：
 # C2 默认探测：终端 B 使用默认 lbd（间隔 1s、超时 500ms、fall=3、rise=2）。
 # 以下在同一 Bash 终端执行；第 40 秒暂停全部实例，2 秒后自动恢复。
@@ -192,6 +220,10 @@ scripts/table.sh runs/def-c2-default ok_rps error_rate p99_ms timeout codes
 cat runs/def-c2-default/summary.md
 # 单行脚本（替代上面的计时命令块）：
 bash scripts/retest-c2-default.sh
+
+
+
+
 
 # C2 灵敏探测：终端 B 按 Ctrl-C 停止旧 lbd，复制下一行；等三台重新健康再压测。
 # [B]
@@ -223,6 +255,9 @@ scripts/table.sh runs/def-c2-sensitive ok_rps error_rate p99_ms timeout codes
 cat runs/def-c2-sensitive/summary.md
 # 单行脚本（替代上面的计时命令块）：
 bash scripts/retest-c2-sensitive.sh
+
+
+
 
 
 
@@ -261,6 +296,10 @@ cat runs/def-c3-slow/summary.md
 bash scripts/retest-c3-slow.sh
 
 
+
+
+
+
 # C3 离群摘除：终端 B 按 Ctrl-C，再用 -outlier 启动；其余条件不变。
 # [B]
 taskset -c 0 bin/lbd -outlier
@@ -293,6 +332,11 @@ scripts/table.sh runs/def-c3-outlier ok_rps error_rate p99_ms
 cat runs/def-c3-outlier/summary.md
 # 单行脚本（替代上面的计时命令块）：
 bash scripts/retest-c3-outlier.sh
+
+
+curl -fsSG 'http://127.0.0.1:9090/api/v1/query' --data-urlencode 'query=1000 * histogram_quantile(0.99, sum by (backend, le) (rate(lb_request_duration_seconds_bucket[30s])))' --data-urlencode "time=$(awk -F, '$3=="slow" && $4=="127.0.0.1:8102" {t=int($1/1000)} END {print t+52}' runs/def-c3-slow/marks.csv)" | python3 -m json.tool
+curl -fsSG 'http://127.0.0.1:9090/api/v1/query' --data-urlencode 'query=1000 * histogram_quantile(0.99, sum by (backend, le) (rate(lb_request_duration_seconds_bucket[30s])))' --data-urlencode "time=$(awk -F, '$3=="slow" && $4=="127.0.0.1:8102" {t=int($1/1000)} END {print t+72}' runs/def-c3-outlier/marks.csv)" | python3 -m json.tool
+
 
 
 
@@ -328,6 +372,12 @@ scripts/table.sh runs/def-d1-naive ok_rps error_rate p99_ms timeout codes
 cat runs/def-d1-naive/summary.md
 # 单行脚本（替代上面的计时命令块）：
 bash scripts/retest-d1-naive.sh
+
+
+
+
+
+
 # 168 请求/秒持续 420 秒；在本轮压测第 30 秒自动触发排空加就绪。
 # 开始前确认上轮直接替换已经完成、三台后端都已恢复 up=true。
 curl -fsS http://127.0.0.1:8090/backends
@@ -359,6 +409,9 @@ bash scripts/retest-d1-graceful.sh
 
 
 
+
+
+
 D2：
 sudo taskset -c 0 bin/scaler -mode fixed -replicas 3 -restart on-failure -memory 64M -args '-warmup 10s -work 1000000 -leak-kb 16'
 # [D] 确认 3 台后端 up=true，再压测。
@@ -368,3 +421,10 @@ scripts/table.sh runs/def-d2-heal ok_rps error_rate p99_ms timeout codes
 # [D] 展示成功率、缺口和实例重启次数。
 cat runs/def-d2-heal/summary.md
 systemctl show -p Id,NRestarts lab3-inst-8101 lab3-inst-8102 lab3-inst-8103
+
+awk -F, 'NR==FNR {if(FNR==2) t0=$2*1000; next} FNR>1 && $6=="restarted" && $1>=t0 && $1<t0+480000 {split($4,a,":"); print a[2], $3, $7}' runs/def-d2-heal/timeline.csv runs/def-d2-heal/instances.csv
+
+curl -fsSG 'http://127.0.0.1:9090/api/v1/query' --data-urlencode 'query=sum(changes(process_start_time_seconds{job="instances"}[10m]))' | python3 -m json.tool
+
+
+

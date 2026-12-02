@@ -127,8 +127,11 @@ cat runs/def-b3-sched/summary.md
 
 
 C1：
-# [C]
+# [B] 先确保默认 lbd 正在运行：从 B0～B3 连续复测时沿用 B0 的进程；单独复测或此前改过 lbd 参数时，先在 B 启动或重启。已运行默认 lbd 时不要重复启动。
+taskset -c 0 bin/lbd
+# [C] 再启动固定 3 台的 scaler。
 sudo taskset -c 0 bin/scaler -mode fixed -replicas 3
+# [D] 确认三台后端均 up=true 后再压测。
 curl -fsS http://127.0.0.1:8090/backends
 # 等三台后端均 up=true；以下在同一 Bash 终端执行，无需手动计时。
 # 先记住旧文件的修改时间，防止误把上次压测的 data/run-start 当作本次起点。
@@ -158,6 +161,8 @@ sudo scripts/inject.sh pause 8103 20
 wait "$runpid"
 scripts/table.sh runs/def-c1-stop ok_rps error_rate p99_ms timeout codes
 cat runs/def-c1-stop/summary.md
+# 上面是原有指令；只需运行下面一行脚本，无须再执行上面的计时命令块。
+bash scripts/retest-c1.sh
 
 
 C2：
@@ -185,6 +190,8 @@ sudo scripts/inject.sh pause all 2
 wait "$runpid"
 scripts/table.sh runs/def-c2-default ok_rps error_rate p99_ms timeout codes
 cat runs/def-c2-default/summary.md
+# 单行脚本（替代上面的计时命令块）：
+bash scripts/retest-c2-default.sh
 
 # C2 灵敏探测：终端 B 按 Ctrl-C 停止旧 lbd，复制下一行；等三台重新健康再压测。
 # [B]
@@ -214,6 +221,8 @@ sudo scripts/inject.sh pause all 2
 wait "$runpid"
 scripts/table.sh runs/def-c2-sensitive ok_rps error_rate p99_ms timeout codes
 cat runs/def-c2-sensitive/summary.md
+# 单行脚本（替代上面的计时命令块）：
+bash scripts/retest-c2-sensitive.sh
 
 
 
@@ -248,6 +257,8 @@ sudo scripts/inject.sh restore 8102 25
 wait "$runpid"
 scripts/table.sh runs/def-c3-slow ok_rps error_rate p99_ms
 cat runs/def-c3-slow/summary.md
+# 单行脚本（替代上面的计时命令块）：
+bash scripts/retest-c3-slow.sh
 
 
 # C3 离群摘除：终端 B 按 Ctrl-C，再用 -outlier 启动；其余条件不变。
@@ -280,6 +291,8 @@ sudo scripts/inject.sh restore 8102 25
 wait "$runpid"
 scripts/table.sh runs/def-c3-outlier ok_rps error_rate p99_ms
 cat runs/def-c3-outlier/summary.md
+# 单行脚本（替代上面的计时命令块）：
+bash scripts/retest-c3-outlier.sh
 
 
 
@@ -313,6 +326,8 @@ curl -X POST 'http://127.0.0.1:8091/rollout?version=v2&mode=naive'
 wait "$runpid"
 scripts/table.sh runs/def-d1-naive ok_rps error_rate p99_ms timeout codes
 cat runs/def-d1-naive/summary.md
+# 单行脚本（替代上面的计时命令块）：
+bash scripts/retest-d1-naive.sh
 # 168 请求/秒持续 420 秒；在本轮压测第 30 秒自动触发排空加就绪。
 # 开始前确认上轮直接替换已经完成、三台后端都已恢复 up=true。
 curl -fsS http://127.0.0.1:8090/backends
@@ -338,6 +353,8 @@ curl -X POST 'http://127.0.0.1:8091/rollout?version=v3&mode=graceful'
 wait "$runpid"
 scripts/table.sh runs/def-d1-graceful ok_rps error_rate p99_ms timeout codes
 cat runs/def-d1-graceful/summary.md
+# 单行脚本（替代上面的计时命令块）：
+bash scripts/retest-d1-graceful.sh
 
 
 

@@ -28,8 +28,8 @@ action=${1:-}
 case $action in
   kill)
     u=$(unit "${2:-}")
+    systemctl kill --kill-whom=main --signal=SIGKILL "$u"
     mark kill "127.0.0.1:$2"
-    systemctl kill --signal=SIGKILL "$u"
     ;;
   pause)
     secs=${3:-}
@@ -42,18 +42,18 @@ case $action in
       units=("$(unit "${2:-}")")
       target=127.0.0.1:$2
     fi
+    for u in "${units[@]}"; do systemctl kill --kill-whom=main --signal=SIGSTOP "$u"; done
     mark pause "$target"
-    for u in "${units[@]}"; do systemctl kill --signal=SIGSTOP "$u"; done
     sleep "$secs"
-    for u in "${units[@]}"; do systemctl kill --signal=SIGCONT "$u"; done
+    for u in "${units[@]}"; do systemctl kill --kill-whom=main --signal=SIGCONT "$u"; done
     mark resume "$target"
     ;;
   slow | restore)
     q=${3:-}
     [[ $q =~ ^[0-9]+$ ]] || die "用法：inject.sh $action <端口> <配额%>"
     u=$(unit "${2:-}")
-    mark "$action" "127.0.0.1:$2"
     systemctl set-property --runtime "$u" "CPUQuota=${q}%"
+    mark "$action" "127.0.0.1:$2"
     ;;
   mark)
     shift

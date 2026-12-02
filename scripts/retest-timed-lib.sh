@@ -41,7 +41,13 @@ timed_run() {
   done
 
   t0=$(cat data/run-start)
-  do_injections
+  if ! do_injections; then
+    echo "故障注入失败，正在停止本轮压测；runs/$name 不能用于结果比较。" >&2
+    pkill -TERM -P "$runpid" 2>/dev/null || true
+    kill -TERM "$runpid" 2>/dev/null || true
+    wait "$runpid" 2>/dev/null || true
+    return 1
+  fi
   wait "$runpid"
   read -r -a table_columns <<<"$columns"
   scripts/table.sh "runs/$name" "${table_columns[@]}"
